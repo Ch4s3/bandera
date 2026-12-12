@@ -62,14 +62,16 @@ if Code.ensure_loaded?(Ecto.Adapters.SQL) do
       name = to_string(flag_name)
       row = Serializer.to_row(flag_name, gate)
 
-      case repo().transaction(fn ->
-             delete_all(
-               from(r in {table(), Record},
-                 where: r.flag_name == ^name and r.gate_type == "percentage"
+      case with_repo(fn ->
+             repo().transaction(fn ->
+               delete_all(
+                 from(r in {table(), Record},
+                   where: r.flag_name == ^name and r.gate_type == "percentage"
+                 )
                )
-             )
 
-             insert_all({table(), Record}, [row])
+               insert_all({table(), Record}, [row])
+             end)
            end) do
         {:ok, _} -> get(flag_name)
         {:error, reason} -> {:error, reason}
@@ -184,11 +186,16 @@ if Code.ensure_loaded?(Ecto.Adapters.SQL) do
 
     # Every query and insert goes through these, so the configured `:prefix`
     # (the schema the table lives in) reaches each of them.
-    defp all(query), do: repo().all(query, Config.ecto_repo_opts())
-    defp delete_all(query), do: repo().delete_all(query, Config.ecto_repo_opts())
+    # and the configured `:dynamic_repo` (the pool they go to) too.
+    defp all(query), do: with_repo(fn -> repo().all(query, Config.ecto_repo_opts()) end)
+
+    defp delete_all(query),
+      do: with_repo(fn -> repo().delete_all(query, Config.ecto_repo_opts()) end)
 
     defp insert_all(source, rows, opts \\ []),
-      do: repo().insert_all(source, rows, opts ++ Config.ecto_repo_opts())
+      do: with_repo(fn -> repo().insert_all(source, rows, opts ++ Config.ecto_repo_opts()) end)
+
+    defp with_repo(fun), do: Config.with_ecto_repo(repo(), fun)
 
     defp table, do: Config.ecto_table_name()
   end
