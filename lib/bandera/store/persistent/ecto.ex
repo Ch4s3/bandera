@@ -185,8 +185,8 @@ if Code.ensure_loaded?(Ecto.Adapters.SQL) do
     defp repo, do: Keyword.fetch!(Config.persistence(), :repo)
 
     # Every query and insert goes through these, so the configured `:prefix`
-    # (the schema the table lives in) reaches each of them.
-    # and the configured `:dynamic_repo` (the pool they go to) too.
+    # (the schema the table lives in) and `:dynamic_repo` (the pool they go
+    # to) reach each of them.
     defp all(query), do: with_repo(fn -> repo().all(query, Config.ecto_repo_opts()) end)
 
     defp delete_all(query),

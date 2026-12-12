@@ -196,15 +196,24 @@ defmodule Bandera.Usage do
     _ -> false
   end
 
-  # The pool the repo's calls go to: the `:dynamic_repo` persistence option when one is set (a host whose pool
-  # runs under a name other than its Repo's), else the repo's own name.
   defp repo_alive? do
-    case Keyword.get(Config.persistence(), :repo) do
+    case pool() do
       nil -> false
-      repo -> is_pid(GenServer.whereis(Config.ecto_dynamic_repo() || repo))
+      pool -> is_pid(GenServer.whereis(pool))
     end
   rescue
     _ -> false
+  end
+
+  # The pool the repo's calls go to: the `:dynamic_repo` persistence option when one is set (a host whose pool
+  # runs under a name other than its Repo's), else the repo's own name; nil with no repo, or an option that raises.
+  defp pool do
+    case Keyword.get(Config.persistence(), :repo) do
+      nil -> nil
+      repo -> Config.ecto_dynamic_repo() || repo
+    end
+  rescue
+    _ -> nil
   end
 
   defp load_from_db(state) do
@@ -227,10 +236,8 @@ defmodule Bandera.Usage do
   defp warn_no_repo(%{warned_no_repo?: true} = state), do: state
 
   defp warn_no_repo(state) do
-    repo = Keyword.get(Config.persistence(), :repo)
-
     Logger.warning(
-      "Bandera.Usage found no running repo (#{inspect(Config.ecto_dynamic_repo() || repo)}), so it neither " <>
+      "Bandera.Usage found no running repo (#{inspect(pool())}), so it neither " <>
         "reads nor writes usage history until one runs; set the persistence `:dynamic_repo` option when the " <>
         "repo's pool runs under another name"
     )
