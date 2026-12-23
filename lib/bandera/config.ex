@@ -82,6 +82,45 @@ defmodule Bandera.Config do
   @spec ecto_prefix() :: String.t() | nil
   def ecto_prefix, do: Keyword.get(persistence(), :prefix)
 
+  @doc """
+  The pool the Ecto adapter's repo calls go to, from the `:dynamic_repo`
+  persistence option, or `nil` (the default) for the repo's own name. The
+  option is an atom or pid, a `{module, function, args}` or a zero-arity
+  function; the last two are read on every call, as Oban's `get_dynamic_repo`
+  is, for a host whose pool runs under a name other than its Repo's:
+
+      config :bandera, persistence: [repo: MyApp.Repo, dynamic_repo: {MyApp.Repo, :pool_name, []}]
+  """
+  @spec ecto_dynamic_repo() :: atom | pid | nil
+  def ecto_dynamic_repo do
+    case Keyword.get(persistence(), :dynamic_repo) do
+      {module, function, args} -> apply(module, function, args)
+      fun when is_function(fun, 0) -> fun.()
+      name_or_nil -> name_or_nil
+    end
+  end
+
+  @doc """
+  Runs `fun` with `repo` pointed at `ecto_dynamic_repo/0`, when one is set,
+  and puts the caller's dynamic repo back after it, however `fun` ends.
+  """
+  @spec with_ecto_repo(module, (-> result)) :: result when result: term
+  def with_ecto_repo(repo, fun) when is_function(fun, 0) do
+    case ecto_dynamic_repo() do
+      nil ->
+        fun.()
+
+      dynamic ->
+        previous = repo.put_dynamic_repo(dynamic)
+
+        try do
+          fun.()
+        after
+          repo.put_dynamic_repo(previous)
+        end
+    end
+  end
+
   @doc "Options the Ecto adapter passes on every repo call: the `:prefix`, when one is set."
   @spec ecto_repo_opts() :: keyword
   def ecto_repo_opts do

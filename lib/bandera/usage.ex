@@ -28,6 +28,8 @@ defmodule Bandera.Usage do
 
   alias Bandera.Config
 
+  require Logger
+
   @table __MODULE__
   @handler {__MODULE__, :usage}
   @events [[:bandera, :enabled?], [:bandera, :variant]]
@@ -117,7 +119,8 @@ defmodule Bandera.Usage do
       flush_interval: flush_interval,
       load_retry_interval: min(load_retry_interval, load_retry_max_interval),
       load_retry_max_interval: load_retry_max_interval,
-      loaded?: not ecto_adapter?()
+      loaded?: not ecto_adapter?(),
+      warned_no_repo?: false
     }
 
     state = load_from_db(state)
@@ -194,12 +197,23 @@ defmodule Bandera.Usage do
   end
 
   defp repo_alive? do
-    case Keyword.get(Config.persistence(), :repo) do
+    case pool() do
       nil -> false
-      repo -> is_pid(GenServer.whereis(repo))
+      pool -> is_pid(GenServer.whereis(pool))
     end
   rescue
     _ -> false
+  end
+
+  # The pool the repo's calls go to: the `:dynamic_repo` persistence option when one is set (a host whose pool
+  # runs under a name other than its Repo's), else the repo's own name; nil with no repo, or an option that raises.
+  defp pool do
+    case Keyword.get(Config.persistence(), :repo) do
+      nil -> nil
+      repo -> Config.ecto_dynamic_repo() || repo
+    end
+  rescue
+    _ -> nil
   end
 
   defp load_from_db(state) do
@@ -214,8 +228,21 @@ defmodule Bandera.Usage do
         end
 
       true ->
-        state
+        warn_no_repo(state)
     end
+  end
+
+  # Once per tracker: with no running repo the history is neither read nor written, which is otherwise silent.
+  defp warn_no_repo(%{warned_no_repo?: true} = state), do: state
+
+  defp warn_no_repo(state) do
+    Logger.warning(
+      "Bandera.Usage found no running repo (#{inspect(pool())}), so it neither " <>
+        "reads nor writes usage history until one runs; set the persistence `:dynamic_repo` option when the " <>
+        "repo's pool runs under another name"
+    )
+
+    %{state | warned_no_repo?: true}
   end
 
   defp flush_to_db do

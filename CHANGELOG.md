@@ -7,7 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Ecto persistence: a `:dynamic_repo` option (an atom or pid, a `{module, function, args}` or a
+  zero-arity function, read on every call) names the pool the adapter and the usage tracker check and
+  query, for a host whose repo's pool runs under a name other than the repo module's.
+
 ### Fixed
+
+- The usage tracker logs a warning, once, when it finds no running repo, instead of neither reading nor
+  writing history with no word.
 
 - Usage history now exposes explicit readiness, retries its initial Ecto load
   independently of the flush interval, and keeps the dashboard from showing
